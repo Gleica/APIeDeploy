@@ -1,0 +1,75 @@
+# =====================================================================
+# docker-compose.yml — Claude Chat API
+#
+# FastAPI + uvicorn (4 workers)
+# Healthcheck nativo | Restart automático | Resource limits
+#
+# Comandos:
+#   docker compose up --build         # build + start (foreground)
+#   docker compose up -d --build      # build + start (background)
+#   docker compose logs -f api        # acompanha logs em tempo real
+#   docker compose down               # para e remove containers
+#   docker compose ps                 # lista containers ativos
+# =====================================================================
+
+version: '3.9'
+
+services:
+  api:
+    # Build context
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: "3.13"
+        API_PORT: "8000"
+
+    # Imagem e identificação
+    image: claude-chat-api:latest
+    container_name: claude-chat-api
+    hostname: claude-api
+
+    # Política de restart automático
+    # unless-stopped: reinicia a menos que tenha sido explicitamente parado
+    restart: unless-stopped
+
+    # Portas expostas (host:container)
+    ports:
+      - "8000:8000"
+
+    # Variáveis de ambiente
+    env_file:
+      - .env                                    # Carrega ANTHROPIC_API_KEY
+                                                # Arquivo .env no .gitignore
+
+    environment:
+      - PYTHONUNBUFFERED=1                     # Logs em tempo real
+      - PYTHONDONTWRITEBYTECODE=1              # Sem bytecode (.pyc)
+      - LOG_LEVEL=info                         # Uvicorn log level
+
+    # Healthcheck nativo Docker
+    # Verifica se API está respondendo a cada 30s
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=2)"]
+      interval: 30s                             # Check a cada 30s
+      timeout: 5s                               # Timeout de 5s
+      retries: 3                                # Falha após 3 tentativas
+      start_period: 10s                         # Aguarda 10s antes do 1º check
+
+    # Limites de recursos (produção)
+    deploy:
+      resources:
+        limits:
+          cpus: '2'                             # Máximo 2 CPUs
+          memory: 1G                            # Máximo 1GB RAM
+        reservations:
+          cpus: '1'                             # Reserva 1 CPU
+          memory: 512M                          # Reserva 512MB RAM
+
+    # Configuração de logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"                         # Máximo 10MB por arquivo
+        max-file: "3"                           # Máximo 3 arquivos (30MB total)
